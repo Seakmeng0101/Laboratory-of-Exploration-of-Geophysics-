@@ -54,7 +54,7 @@ export interface FooterProps {
 }
 
 const Footer = ({
-  address = 'Room 405I, building I, Institute of technology of Cambodia,  Russian Federation Boulevard, Phnom Penh, Cambodia',
+  address = 'Room 405I, building I, Institute of Technology of Cambodia,  Russian Federation Boulevard, Phnom Penh, Cambodia',
   phone = '+855 87550501 & +855 85818336',
   email = 'leg.ggg.itc@gmail.com',
   facebookUrl = 'https://www.facebook.com/share/1C49f1S1tz/',

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef,memo } from 'react';
 import { Link } from 'react-router-dom';
 import { getAllProjects } from '../api/project.api';
 import { Project } from '../types';
@@ -12,14 +12,7 @@ import logo2 from '../assets/logo2.jpg';
 import logo3 from '../assets/logo3.webp';
 import logo4 from '../assets/logo4.png';
 
-<Footer
-  address="#244, Street 26, Khan Pou Senchey, Phnom Penh, Cambodia"
-  phone="088 78905647"
-  email="soemseakmeng@gmail.com"
-  facebookUrl="https://facebook.com/yourpage"
-  telegramUrl="https://t.me/yourpage"
-  linkedInUrl="https://linkedin.com/company/yourpage"
-/>
+
 
 /* ------------------------------------------------------------------ */
 /* Design tokens                                                      */
@@ -174,26 +167,25 @@ const Carousel = ({ images, intervalMs = 3800, autoPlay = true }: CarouselProps)
       role="region"
 
     >
-      <div className="relative h-72 overflow-hidden md:h-[560px]">
-        {images.map((img, index) => (
-          <div
-            key={index}
-            className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
-              index === current ? 'opacity-100 z-10' : 'opacity-0 z-0'
-            }`}
-            aria-hidden={index !== current}
-          >
-            <img
-              src={img.src}
-              alt={img.alt}
-              className="w-full h-full object-cover"
-              loading={index === 0 ? 'eager' : 'lazy'}
-            />
-          </div>
-        ))}
-        <div className="absolute inset-0 bg-gradient-to-t from-[var(--ink)]/60 via-transparent to-transparent z-20 pointer-events-none" />
-        
-      </div>
+      <div className="relative h-[calc(100svh-4rem)] min-h-[420px] overflow-hidden">
+  {images.map((img, index) => (
+    <div
+      key={index}
+      className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
+        index === current ? 'opacity-100 z-10' : 'opacity-0 z-0'
+      }`}
+      aria-hidden={index !== current}
+    >
+      <img
+        src={img.src}
+        alt={img.alt}
+        className="w-full h-full object-cover object-[center_30%]"
+        loading={index === 0 ? 'eager' : 'lazy'}
+      />
+    </div>
+  ))}
+  <div className="absolute inset-0 bg-gradient-to-t from-[var(--ink)]/60 via-transparent to-transparent z-20 pointer-events-none" />
+</div>
 
       <button
         type="button"
@@ -218,18 +210,28 @@ const Carousel = ({ images, intervalMs = 3800, autoPlay = true }: CarouselProps)
       </button>
 
       <div className="absolute bottom-4 right-6 z-30 flex gap-2">
-        {images.map((_, index) => (
-          <button
-            key={index}
-            type="button"
-            onClick={() => setCurrent(index)}
-            aria-label={`Go to slide ${index + 1}`}
-            aria-current={index === current}
-            className={`w-2.5 h-2.5 rounded-full transition-colors ${
-              index === current ? 'bg-[var(--paper)]' : 'bg-[var(--paper)]/40 hover:bg-[var(--paper)]/70'
-            }`}
-          />
-        ))}
+        {images.map((img, index) => (
+  <div
+    key={index}
+    className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
+      index === current ? 'opacity-100 z-10' : 'opacity-0 z-0'
+    }`}
+    aria-hidden={index !== current}
+  >
+    <img
+      src={img.src}
+      alt=""
+      aria-hidden="true"
+      className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-60"
+    />
+    <img
+      src={img.src}
+      alt={img.alt}
+      className="relative w-full h-full object-contain"
+      loading={index === 0 ? 'eager' : 'lazy'}
+    />
+  </div>
+))}
       </div>
     </div>
   );
@@ -401,53 +403,60 @@ const OverviewSection = () => {
 const DIVISIONS: Division[] = [
   {
     code: 'Division A',
-    name: 'Mineral Exploration',
+    name: 'Mineral Exploration Services',
     services: [
-      'Ground magnetics',
-      'Drone magnetics',
-      'Induced polarization (IP)',
-      'Gravity surveys',
-      'Electromagnetic surveys',
-      'Geological mapping',
-      'Resource targeting',
+      'Geological​ ​mapping​ Survey​ Planning​and​ Design',
+      'Geological and Structural Interpretation',
+      'Geophysical Data Analysis and Interpretation',
+      'Mineralization and Alteration Zone Investigation',
+      'Exploration Target Identification and Delineation',
+      'Integrated Geological and Geophysical Interpretation',
+      'Technical Reporting and Exploration Recommendations'
     ],
     revenue: 40,
     accent: 'var(--ochre)',
   },
   {
     code: 'Division B',
-    name: 'Engineering Geophysics',
+    name: 'Engineering and Geotechnical Investigation',
     services: [
-      'Seismic refraction',
-      'MASW',
-      'GPR',
-      'Utility mapping',
-      'Foundation investigations',
+      'Subsurface Geological Characterization',
+      'Bedrock Depth and Weathered Layer Assessment',
+      'Geological Structure and Fracture Zone Investigation',
+      'Weak Zone,​ and Anomaly Assessment',
+      'Foundation and Site Characterization',
+      'Geotechnical Site Investigation Support',
+      'Subsurface Condition Assessment and Technical Reporting'
     ],
     revenue: 25,
     accent: 'var(--slate)',
   },
   {
     code: 'Division C',
-    name: 'Groundwater Exploration',
+    name: 'Groundwater and Hydrogeological Investigation',
     services: [
-      'Electrical resistivity tomography',
-      'Vertical electrical sounding',
-      'Aquifer mapping',
-      'Hydrogeological assessment',
+      'Groundwater Potential Assessment',
+      'Aquifer Identification and Characterization',
+      'Groundwater-Bearing Formation Investigation',
+      'Hydrogeological Mapping',
+      'Groundwater Exploration Site Assessment',
+      'Well-Site Selection Support',
+      'Hydrogeological Data Interpretation and Reporting'
     ],
     revenue: 20,
     accent: 'var(--moss)',
   },
   {
     code: 'Division D',
-    name: 'Geospatial & Remote Sensing',
+    name: 'Geological and Environmental Investigation',
     services: [
-      'Drone mapping',
-      'LiDAR',
-      'GIS',
-      'Remote sensing',
-      'Digital terrain modeling',
+      'Engineering Geological Mapping',
+      'Geological and Structural Mapping',
+      'Environmental Site Investigation',
+      'Subsurface Contamination Investigation Support',
+      'Buried Waste and Landfill Investigation',
+      'Geological Hazard and Fracture Zone Assessment',
+      'Geological and Environmental Site Characterization'
     ],
     revenue: 15,
     accent: '#3E6B8A',
@@ -594,13 +603,25 @@ const CLIENTS: Client[] = [
   { name: 'Royal Govt.', logo: logo4 },
 ];
 
-const LogoBadge = ({ client }: { client: Client }) => {
+const LogoBadge = memo(({ client }: { client: Client }) => {
+  const [failed, setFailed] = useState(false);
+  const showLogo = client.logo && !failed;
+
   const badge = (
-    <div className="shrink-0 w-36 h-36 rounded-full bg-white border border-[var(--line)] flex items-center justify-center overflow-hidden mx-5 transition-transform duration-500 ease-out hover:scale-110">
-      {client.logo ? (
-        <img src={client.logo} alt={client.name} className="w-full h-full object-cover" />
+    <div className="shrink-0 w-36 h-36 rounded-full bg-white border border-[var(--line)] flex items-center justify-center overflow-hidden mx-5 transform-gpu transition-transform duration-200 ease-out hover:scale-110 motion-reduce:transition-none motion-reduce:hover:scale-100">
+      {showLogo ? (
+        <img
+          src={client.logo}
+          alt={client.name}
+          width={144}
+          height={144}
+          decoding="async"
+          draggable={false}
+          onError={() => setFailed(true)}
+          className="w-full h-full object-contain p-4 select-none"
+        />
       ) : (
-        <span className="font-mono text-[10px] text-[var(--ink-soft)] text-center px-1">
+        <span className="font-mono text-[10px] text-[var(--ink-soft)] text-center px-2 leading-tight">
           {client.name}
         </span>
       )}
@@ -610,11 +631,17 @@ const LogoBadge = ({ client }: { client: Client }) => {
   if (!client.url) return badge;
 
   return (
-    <a href={client.url} target="_blank" rel="noopener noreferrer" aria-label={`Visit ${client.name} website`}>
+    <a
+      href={client.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Visit ${client.name} website`}
+      className="shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--moss)] focus-visible:ring-offset-2"
+    >
       {badge}
     </a>
   );
-};
+});
 
 const OurClients = () => (
   <section className="bg-[var(--paper-dim)] py-14 px-4">

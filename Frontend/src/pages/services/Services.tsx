@@ -19,12 +19,20 @@ interface NavGroup {
   items: NavItem[];
 }
 
-/* Oldest first, so a newly added entry always lands at the end of its service.
-   (If your ids are not numbers the API order is kept as-is.) */
-const oldestFirst = (a: Service, b: Service) => {
+/* Newest first, so a newly added entry always lands at the top of its service.
+   Works with numeric ids (bigger id = newer). If your ids are not numbers
+   (MongoDB ObjectId / UUID), it falls back to createdAt, and if that is missing
+   too, the API order is kept as-is. */
+const newestFirst = (a: Service, b: Service) => {
   const x = Number(a.id);
   const y = Number(b.id);
-  return Number.isNaN(x) || Number.isNaN(y) ? 0 : x - y;
+  if (!Number.isNaN(x) && !Number.isNaN(y)) return y - x;
+
+  const ca = new Date((a as any).createdAt).getTime();
+  const cb = new Date((b as any).createdAt).getTime();
+  if (!Number.isNaN(ca) && !Number.isNaN(cb)) return cb - ca;
+
+  return 0;
 };
 
 /* No backend change needed: the service is stored inside the saved title as
@@ -86,9 +94,9 @@ const ServicesPage = () => {
   const selectedLabel = allItems.find(i => i.slug === selectedSlug)?.label ?? '';
   const accent = selectedGroup?.accent ?? 'var(--moss)';
 
-  // every entry saved for the selected service, oldest first (new ones go last)
+  // every entry saved for the selected service, newest first (new ones go on top)
   const entries = useMemo(
-    () => services.filter(s => belongsTo(s, selectedSlug)).sort(oldestFirst),
+    () => services.filter(s => belongsTo(s, selectedSlug)).sort(newestFirst),
     [services, selectedSlug]
   );
   const hasDetails = (slug: string) => services.some(s => belongsTo(s, slug));
