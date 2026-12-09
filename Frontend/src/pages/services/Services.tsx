@@ -10,7 +10,10 @@ const API_URL = 'http://localhost:4000';
 
 interface NavItem {
   slug: string;
-  label: string;
+  label: string; // shown on screen (can be renamed)
+  name: string; // original name: entries are saved under this
+  customId?: Service['id']; // set only for services added from the web
+  renameId?: Service['id']; // marker entry that holds the new name, if renamed
 }
 interface NavGroup {
   code: string;
@@ -18,6 +21,21 @@ interface NavGroup {
   accent: string;
   items: NavItem[];
 }
+
+/* Some backends (MongoDB) return "_id" instead of "id". Update and delete need
+   the id in the URL, so make sure every service always has an "id". */
+const normalize = (s: any): Service => ({ ...s, id: s.id ?? s._id });
+
+/* Readable error: shows the HTTP status and tells you when it is a network / CORS problem. */
+const errMsg = (err: any, fallback: string) => {
+  console.error(fallback, err?.response?.status, err?.response?.data ?? err);
+  if (!err?.response) {
+    return `${fallback} Cannot reach the server. Check that the backend is running and that CORS allows PUT and DELETE.`;
+  }
+  const status = err.response.status;
+  const message = err.response.data?.message || err.response.statusText || '';
+  return `${fallback} (${status}${message ? `: ${message}` : ''})`;
+};
 
 /* Newest first, so a newly added entry always lands at the top of its service.
    Works with numeric ids (bigger id = newer). If your ids are not numbers
@@ -47,6 +65,17 @@ const parseTitle = (raw: string) => {
     : { service: raw.slice(0, i).trim(), title: raw.slice(i + SEP.length).trim() };
 };
 
+/* Services added from the web are stored as marker entries:
+   "__service__ | Division A | Ground magnetics" (no backend change needed). */
+const NAV = '__service__'; // __service__ | Division A | Ground magnetics   (a service added from the web)
+const RENAME = '__rename__'; // __rename__ | <service slug> | New name       (a renamed service)
+const HIDE = '__hide__'; // __hide__ | <service slug>                        (a deleted built-in service)
+
+const parseMarker = (raw: string) => {
+  const [tag, ...rest] = raw.split(SEP);
+  return { tag, rest };
+};
+
 const belongsTo = (entry: Service, slug: string) => slugify(parseTitle(entry.title).service) === slug;
 
 const ServicesPage = () => {
@@ -67,31 +96,64 @@ const ServicesPage = () => {
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
 
+  // "add service to a division" modal
+  const [showServiceModal, setShowServiceModal] = useState(false);
+  const [newService, setNewService] = useState({ code: DIVISIONS[0]?.code ?? '', label: '' });
+
+  // "edit service name" modal
+  const [showEditService, setShowEditService] = useState(false);
+  const [editLabel, setEditLabel] = useState('');
+
   const fetchServices = () => {
     setLoading(true);
     getAllServices()
-      .then(res => setServices(res.data.services))
+      .then(res => setServices((res.data.services as any[]).map(normalize)))
       .catch(err => console.log('error:', err))
       .finally(() => setLoading(false));
   };
   useEffect(() => { fetchServices(); }, []);
 
   /* ---------- navigation model: the divisions and services from the home page ---------- */
-  const groups: NavGroup[] = useMemo(
-    () =>
-      DIVISIONS.map(d => ({
-        code: d.code,
-        name: d.name,
-        accent: d.accent,
-        items: d.services.map(s => ({ slug: slugify(s), label: s })),
-      })),
-    []
-  );
+  const markers = useMemo(() => {
+    const custom: { code: string; label: string; id: Service['id'] }[] = [];
+    const renames: Record<string, { label: string; id: Service['id'] }> = {};
+    const hidden = new Set<string>();
+    services.forEach(sv => {
+      const { tag, rest } = parseMarker(sv.title);
+      if (tag === NAV && rest.length >= 2) {
+        custom.push({ code: rest[0], label: rest.slice(1).join(SEP).trim(), id: sv.id });
+      } else if (tag === RENAME && rest.length >= 2) {
+        renames[rest[0]] = { label: rest.slice(1).join(SEP).trim(), id: sv.id };
+      } else if (tag === HIDE && rest[0]) {
+        hidden.add(rest[0]);
+      }
+    });
+    return { custom, renames, hidden };
+  }, [services]);
+
+  const groups: NavGroup[] = useMemo(() => {
+    const toItem = (name: string, customId?: Service['id']): NavItem => {
+      const slug = slugify(name);
+      const r = markers.renames[slug];
+      return { slug, name, label: r?.label || name, customId, renameId: r?.id };
+    };
+    return DIVISIONS.map(d => ({
+      code: d.code,
+      name: d.name,
+      accent: d.accent,
+      items: [
+        ...d.services.filter(sv => !markers.hidden.has(slugify(sv))).map(sv => toItem(sv)),
+        ...markers.custom.filter(c => c.code === d.code).map(c => toItem(c.label, c.id)),
+      ],
+    }));
+  }, [markers]);
 
   const allItems = groups.flatMap(g => g.items);
   const selectedSlug = params.get('service') || allItems[0]?.slug || '';
   const selectedGroup = groups.find(g => g.items.some(i => i.slug === selectedSlug));
-  const selectedLabel = allItems.find(i => i.slug === selectedSlug)?.label ?? '';
+  const selectedItem = allItems.find(i => i.slug === selectedSlug);
+  const selectedLabel = selectedItem?.label ?? '';
+  const selectedName = selectedItem?.name ?? '';
   const accent = selectedGroup?.accent ?? 'var(--moss)';
 
   // every entry saved for the selected service, newest first (new ones go on top)
@@ -142,10 +204,16 @@ const ServicesPage = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+
+    if (editingItem && (editingItem.id === undefined || editingItem.id === null || editingItem.id === '')) {
+      setError('This entry has no id, so it cannot be updated. Check what the backend returns (id or _id).');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const formData = new FormData();
-      formData.append('title', `${selectedLabel}${SEP}${form.title.trim()}`);
+      formData.append('title', `${selectedName}${SEP}${form.title.trim()}`);
       formData.append('description', form.description);
       formData.append('link', form.link);
       if (image) formData.append('image', image);
@@ -154,19 +222,117 @@ const ServicesPage = () => {
       handleClose();
       fetchServices();
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Could not save this service. Check the fields and try again.');
+      setError(errMsg(err, editingItem ? 'Could not update this entry.' : 'Could not save this entry.'));
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleDelete = async (target: Service) => {
+    if (target.id === undefined || target.id === null || target.id === '') {
+      window.alert('This entry has no id, so it cannot be deleted. Check what the backend returns (id or _id).');
+      return;
+    }
     if (!window.confirm(`Delete "${parseTitle(target.title).title || target.title}"? This cannot be undone.`)) return;
     try {
       await deleteService(target.id);
       fetchServices();
     } catch (err: any) {
-      window.alert(err.response?.data?.message || 'Could not delete this entry.');
+      window.alert(errMsg(err, 'Could not delete this entry.'));
+    }
+  };
+
+  const openServiceModal = () => {
+    setError('');
+    setNewService({ code: selectedGroup?.code ?? DIVISIONS[0]?.code ?? '', label: '' });
+    setShowServiceModal(true);
+  };
+
+  const handleAddService = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const label = newService.label.trim();
+    const slug = slugify(label);
+    if (!label) return;
+    if (allItems.some(i => i.slug === slug)) {
+      setError('This service already exists.');
+      return;
+    }
+    setError('');
+    setSubmitting(true);
+    try {
+      const fd = new FormData();
+      fd.append('title', [NAV, newService.code, label].join(SEP));
+      fd.append('description', '-');
+      fd.append('link', '');
+      await createService(fd);
+      setShowServiceModal(false);
+      fetchServices();
+      navigate(`/services?service=${slug}`, { replace: true });
+    } catch (err: any) {
+      setError(errMsg(err, 'Could not add this service.'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openEditService = () => {
+    if (!selectedItem) return;
+    setError('');
+    setEditLabel(selectedItem.label);
+    setShowEditService(true);
+  };
+
+  // Rename: only the displayed name changes; the entries stay attached to the service.
+  const handleEditService = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedItem) return;
+    const label = editLabel.trim();
+    if (!label) return;
+    if (allItems.some(i => i.slug !== selectedItem.slug && slugify(i.label) === slugify(label))) {
+      setError('A service with this name already exists.');
+      return;
+    }
+    setError('');
+    setSubmitting(true);
+    try {
+      const fd = new FormData();
+      fd.append('title', [RENAME, selectedItem.slug, label].join(SEP));
+      fd.append('description', '-');
+      fd.append('link', '');
+      if (selectedItem.renameId !== undefined) await updateService(selectedItem.renameId, fd);
+      else await createService(fd);
+      setShowEditService(false);
+      fetchServices();
+    } catch (err: any) {
+      setError(errMsg(err, 'Could not rename this service.'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Delete works for every service: added ones are removed, built-in ones are hidden.
+  const handleDeleteService = async () => {
+    if (!selectedItem) return;
+    if (!window.confirm(`Delete the service "${selectedItem.label}" and all its entries? This cannot be undone.`)) return;
+    try {
+      const ids: Service['id'][] = entries.map(en => en.id);
+      if (selectedItem.customId !== undefined) ids.push(selectedItem.customId);
+      if (selectedItem.renameId !== undefined) ids.push(selectedItem.renameId);
+      await Promise.all(ids.map(id => deleteService(id)));
+
+      if (selectedItem.customId === undefined) {
+        // built-in service: it lives in the code, so save a "hidden" marker instead
+        const fd = new FormData();
+        fd.append('title', [HIDE, selectedItem.slug].join(SEP));
+        fd.append('description', '-');
+        fd.append('link', '');
+        await createService(fd);
+      }
+      fetchServices();
+      navigate('/services', { replace: true });
+    } catch (err: any) {
+      window.alert(errMsg(err, 'Could not delete this service.'));
+      fetchServices(); // some entries may already be deleted, so refresh the list
     }
   };
 
@@ -182,6 +348,14 @@ const ServicesPage = () => {
         <p className="mt-3 max-w-xl text-[var(--ink-soft)] leading-relaxed">
           Choose a service to see what the survey involves and what you receive.
         </p>
+        {canEdit && (
+          <button
+            onClick={openServiceModal}
+            className="mt-5 rounded-lg border border-[var(--moss)] px-4 py-2 text-sm font-medium text-[var(--moss)] hover:bg-[var(--paper-dim)] transition-colors"
+          >
+            + Add service
+          </button>
+        )}
       </header>
 
       <div className="max-w-6xl mx-auto px-4 pb-20 grid grid-cols-1 md:grid-cols-[17rem_1fr] gap-8 md:gap-12">
@@ -253,6 +427,8 @@ const ServicesPage = () => {
               <div className="h-4 w-full rounded bg-[var(--paper-dim)]" />
               <div className="h-4 w-2/3 rounded bg-[var(--paper-dim)]" />
             </div>
+          ) : !selectedItem ? (
+            <p className="text-[var(--ink-soft)]">No services yet. Use "+ Add service" to create one.</p>
           ) : (
             <article key={selectedSlug} className="border-l-2 pl-6 md:pl-8" style={{ borderColor: accent }}>
               <div className="flex items-start justify-between gap-4">
@@ -264,12 +440,28 @@ const ServicesPage = () => {
                 </div>
 
                 {canEdit && (
-                  <button
-                    onClick={openAddModal}
-                    className="shrink-0 rounded-lg bg-[var(--moss)] px-4 py-2 text-sm font-medium text-[var(--paper)] hover:bg-[var(--moss-dark)] transition-colors"
-                  >
-                    + Add to {selectedLabel}
-                  </button>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={openEditService}
+                      className="rounded-lg border border-[var(--line)] px-3 py-2 text-sm font-medium hover:bg-[var(--paper-dim)] transition-colors"
+                    >
+                      Edit service
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDeleteService}
+                      className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 transition-colors"
+                    >
+                      Delete service
+                    </button>
+                    <button
+                      onClick={openAddModal}
+                      className="rounded-lg bg-[var(--moss)] px-4 py-2 text-sm font-medium text-[var(--paper)] hover:bg-[var(--moss-dark)] transition-colors"
+                    >
+                      + Add to {selectedLabel}
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -291,12 +483,14 @@ const ServicesPage = () => {
                       {canEdit && (
                         <div className="flex justify-end gap-2 mb-4">
                           <button
+                            type="button"
                             onClick={() => openEditModal(entry)}
                             className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-sm font-medium hover:bg-[var(--paper-dim)] transition-colors"
                           >
                             Edit
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleDelete(entry)}
                             className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 transition-colors"
                           >
@@ -365,6 +559,7 @@ const ServicesPage = () => {
                 {editingItem ? 'Edit entry in' : 'Add to'} {selectedLabel}
               </h3>
               <button
+                type="button"
                 onClick={handleClose}
                 aria-label="Close"
                 className="w-8 h-8 rounded-lg text-[var(--ink-soft)] hover:bg-[var(--paper-dim)]"
@@ -431,6 +626,113 @@ const ServicesPage = () => {
         </div>
       )}
 
+
+      {/* Add service modal */}
+      {showServiceModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--ink)]/60 px-4"
+          onClick={() => setShowServiceModal(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handleAddService}
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-[var(--paper)] shadow-xl"
+          >
+            <div className="px-6 py-4 border-b border-[var(--line)]">
+              <h3 className="font-display text-xl font-medium">Add service</h3>
+            </div>
+            <div className="px-6 py-5 space-y-4">
+              <Field label="Division">
+                <select
+                  value={newService.code}
+                  onChange={e => setNewService(p => ({ ...p, code: e.target.value }))}
+                  className={inputCls}
+                >
+                  {DIVISIONS.map(d => (
+                    <option key={d.code} value={d.code}>{d.code}: {d.name}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Service name">
+                <input
+                  type="text"
+                  value={newService.label}
+                  onChange={e => setNewService(p => ({ ...p, label: e.target.value }))}
+                  required
+                  className={inputCls}
+                />
+              </Field>
+              {error && <p className="rounded-lg bg-red-50 px-4 py-2.5 text-sm text-red-700">{error}</p>}
+            </div>
+            <div className="flex gap-3 px-6 py-4 border-t border-[var(--line)]">
+              <button
+                type="button"
+                onClick={() => setShowServiceModal(false)}
+                className="flex-1 rounded-lg border border-[var(--line)] py-2.5 text-sm font-medium hover:bg-[var(--paper-dim)] transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="flex-1 rounded-lg bg-[var(--moss)] py-2.5 text-sm font-medium text-[var(--paper)] hover:bg-[var(--moss-dark)] transition-colors disabled:opacity-60"
+              >
+                {submitting ? 'Saving…' : 'Add service'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Edit service name modal */}
+      {showEditService && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--ink)]/60 px-4"
+          onClick={() => setShowEditService(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handleEditService}
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-[var(--paper)] shadow-xl"
+          >
+            <div className="px-6 py-4 border-b border-[var(--line)]">
+              <h3 className="font-display text-xl font-medium">Edit service</h3>
+            </div>
+            <div className="px-6 py-5 space-y-4">
+              <Field label="Service name">
+                <input
+                  type="text"
+                  value={editLabel}
+                  onChange={e => setEditLabel(e.target.value)}
+                  required
+                  className={inputCls}
+                />
+              </Field>
+              {error && <p className="rounded-lg bg-red-50 px-4 py-2.5 text-sm text-red-700">{error}</p>}
+            </div>
+            <div className="flex gap-3 px-6 py-4 border-t border-[var(--line)]">
+              <button
+                type="button"
+                onClick={() => setShowEditService(false)}
+                className="flex-1 rounded-lg border border-[var(--line)] py-2.5 text-sm font-medium hover:bg-[var(--paper-dim)] transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="flex-1 rounded-lg bg-[var(--moss)] py-2.5 text-sm font-medium text-[var(--paper)] hover:bg-[var(--moss-dark)] transition-colors disabled:opacity-60"
+              >
+                {submitting ? 'Saving…' : 'Save changes'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
     </div>
   );

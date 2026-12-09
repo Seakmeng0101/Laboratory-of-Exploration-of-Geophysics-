@@ -10,6 +10,7 @@ import projectRouter from './routes/project.routes';
 import equipmentRouter from './routes/equipment.routes';
 import contactRouter from './routes/contact.routes';
 import teamContactRouter from './routes/team_contact.routes';
+import pageSectionRouter from './routes/pageSection.routes';
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -26,6 +27,7 @@ app.use('/api/projects',      projectRouter);
 app.use('/api/equipments',    equipmentRouter);
 app.use('/api/contact',       contactRouter);
 app.use('/api/team-contacts', teamContactRouter);
+app.use('/api/vision-mission', pageSectionRouter);
 
 app.get('/', (_req: Request, res: Response) => {
   res.json({ message: 'Backend is running!' });

@@ -433,30 +433,27 @@ const DIVISIONS: Division[] = [
   },
   {
     code: 'Division C',
-    name: 'Groundwater and Hydrogeological Investigation',
+    name: 'Hydrogeological and Environmental Investigations',
     services: [
-      'Groundwater Potential Assessment',
+     'Groundwater Potential Assessment',
       'Aquifer Identification and Characterization',
-      'Groundwater-Bearing Formation Investigation',
-      'Hydrogeological Mapping',
-      'Groundwater Exploration Site Assessment',
-      'Well-Site Selection Support',
-      'Hydrogeological Data Interpretation and Reporting'
+      'Hydrogeological Mapping and Investigation',
+      'Groundwater Exploration and Well-Site Selection',
+      'Environmental Site Investigation',
+      'Contamination and Landfill Investigation',
+      'Geological and Environmental Assessment'
     ],
     revenue: 20,
     accent: 'var(--moss)',
   },
   {
     code: 'Division D',
-    name: 'Geological and Environmental Investigation',
+    name: 'Geospatial and Remote Sensing Services',
     services: [
-      'Engineering Geological Mapping',
-      'Geological and Structural Mapping',
-      'Environmental Site Investigation',
-      'Subsurface Contamination Investigation Support',
-      'Buried Waste and Landfill Investigation',
-      'Geological Hazard and Fracture Zone Assessment',
-      'Geological and Environmental Site Characterization'
+      '-GIS Mapping and Spatial Analysis',
+      '-Geological and Environmental Mapping',
+      '-Satellite Image Processing and Interpretation',
+      '-Terrain and Elevation Analysis'
     ],
     revenue: 15,
     accent: '#3E6B8A',

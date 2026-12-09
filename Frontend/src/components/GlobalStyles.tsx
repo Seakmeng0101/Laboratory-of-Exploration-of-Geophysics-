@@ -5,7 +5,7 @@ const GlobalStyles = () => (
     body {
       --paper: #EDEBE1;
       --paper-dim: #E3E0D2;
-      --ink: #1B211D;
+      --ink: #45565e;
       --ink-soft: #4B5049;
       --moss: #33513B;
       --moss-dark: #24392A;
