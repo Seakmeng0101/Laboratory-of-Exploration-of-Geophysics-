@@ -1,32 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { getAllServices, createService, updateService, deleteService } from '../../api/service.api';
+import { createService, updateService, deleteService } from '../../api/service.api';
 import { Service } from '../../types';
-import { DIVISIONS, FOOTER_PROPS, slugify } from '../../components/divisions';
+import { DIVISIONS, slugify } from '../../components/divisions';
 import FontStyles from '../../components/FontStyles';
-
+import { useDivisions, SEP, NAV, RENAME, HIDE } from '../../components/useDivisions';
 
 const API_URL = 'http://localhost:4000';
 
-interface NavItem {
-  slug: string;
-  label: string; // shown on screen (can be renamed)
-  name: string; // original name: entries are saved under this
-  customId?: Service['id']; // set only for services added from the web
-  renameId?: Service['id']; // marker entry that holds the new name, if renamed
-}
-interface NavGroup {
-  code: string;
-  name: string;
-  accent: string;
-  items: NavItem[];
-}
-
-/* Some backends (MongoDB) return "_id" instead of "id". Update and delete need
-   the id in the URL, so make sure every service always has an "id". */
-const normalize = (s: any): Service => ({ ...s, id: s.id ?? s._id });
-
-/* Readable error: shows the HTTP status and tells you when it is a network / CORS problem. */
 const errMsg = (err: any, fallback: string) => {
   console.error(fallback, err?.response?.status, err?.response?.data ?? err);
   if (!err?.response) {
@@ -37,27 +18,17 @@ const errMsg = (err: any, fallback: string) => {
   return `${fallback} (${status}${message ? `: ${message}` : ''})`;
 };
 
-/* Newest first, so a newly added entry always lands at the top of its service.
-   Works with numeric ids (bigger id = newer). If your ids are not numbers
-   (MongoDB ObjectId / UUID), it falls back to createdAt, and if that is missing
-   too, the API order is kept as-is. */
 const newestFirst = (a: Service, b: Service) => {
   const x = Number(a.id);
   const y = Number(b.id);
   if (!Number.isNaN(x) && !Number.isNaN(y)) return y - x;
-
   const ca = new Date((a as any).createdAt).getTime();
   const cb = new Date((b as any).createdAt).getTime();
   if (!Number.isNaN(ca) && !Number.isNaN(cb)) return cb - ca;
-
   return 0;
 };
 
-/* No backend change needed: the service is stored inside the saved title as
-   "Ground magnetics | Survey in Kampong Speu".  Old entries whose title is just
-   the service name still work (they simply have no extra heading). */
-const SEP = ' | ';
-
+/* Entry title is stored as "Service name | Entry title". */
 const parseTitle = (raw: string) => {
   const i = raw.indexOf(SEP);
   return i === -1
@@ -65,18 +36,19 @@ const parseTitle = (raw: string) => {
     : { service: raw.slice(0, i).trim(), title: raw.slice(i + SEP.length).trim() };
 };
 
-/* Services added from the web are stored as marker entries:
-   "__service__ | Division A | Ground magnetics" (no backend change needed). */
-const NAV = '__service__'; // __service__ | Division A | Ground magnetics   (a service added from the web)
-const RENAME = '__rename__'; // __rename__ | <service slug> | New name       (a renamed service)
-const HIDE = '__hide__'; // __hide__ | <service slug>                        (a deleted built-in service)
-
-const parseMarker = (raw: string) => {
-  const [tag, ...rest] = raw.split(SEP);
-  return { tag, rest };
-};
-
 const belongsTo = (entry: Service, slug: string) => slugify(parseTitle(entry.title).service) === slug;
+
+const inputCls =
+  'w-full rounded-lg border border-[var(--line)] bg-white/60 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--moss)]/40';
+
+const Field = ({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) => (
+  <div>
+    <label className="block mb-1.5 text-sm font-medium">
+      {label} {hint && <span className="font-normal text-[var(--ink-soft)]">({hint})</span>}
+    </label>
+    {children}
+  </div>
+);
 
 const ServicesPage = () => {
   const role = sessionStorage.getItem('role') || 'visitor';
@@ -84,10 +56,9 @@ const ServicesPage = () => {
 
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const [services, setServices] = useState<Service[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { services, groups, loading, refresh: fetchServices } = useDivisions();
 
-  // modal state
+  // entry modal
   const [showModal, setShowModal] = useState(false);
   const [editingItem, setEditingItem] = useState<Service | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -96,57 +67,13 @@ const ServicesPage = () => {
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
 
-  // "add service to a division" modal
+  // add service modal
   const [showServiceModal, setShowServiceModal] = useState(false);
   const [newService, setNewService] = useState({ code: DIVISIONS[0]?.code ?? '', label: '' });
 
-  // "edit service name" modal
+  // rename service modal
   const [showEditService, setShowEditService] = useState(false);
   const [editLabel, setEditLabel] = useState('');
-
-  const fetchServices = () => {
-    setLoading(true);
-    getAllServices()
-      .then(res => setServices((res.data.services as any[]).map(normalize)))
-      .catch(err => console.log('error:', err))
-      .finally(() => setLoading(false));
-  };
-  useEffect(() => { fetchServices(); }, []);
-
-  /* ---------- navigation model: the divisions and services from the home page ---------- */
-  const markers = useMemo(() => {
-    const custom: { code: string; label: string; id: Service['id'] }[] = [];
-    const renames: Record<string, { label: string; id: Service['id'] }> = {};
-    const hidden = new Set<string>();
-    services.forEach(sv => {
-      const { tag, rest } = parseMarker(sv.title);
-      if (tag === NAV && rest.length >= 2) {
-        custom.push({ code: rest[0], label: rest.slice(1).join(SEP).trim(), id: sv.id });
-      } else if (tag === RENAME && rest.length >= 2) {
-        renames[rest[0]] = { label: rest.slice(1).join(SEP).trim(), id: sv.id };
-      } else if (tag === HIDE && rest[0]) {
-        hidden.add(rest[0]);
-      }
-    });
-    return { custom, renames, hidden };
-  }, [services]);
-
-  const groups: NavGroup[] = useMemo(() => {
-    const toItem = (name: string, customId?: Service['id']): NavItem => {
-      const slug = slugify(name);
-      const r = markers.renames[slug];
-      return { slug, name, label: r?.label || name, customId, renameId: r?.id };
-    };
-    return DIVISIONS.map(d => ({
-      code: d.code,
-      name: d.name,
-      accent: d.accent,
-      items: [
-        ...d.services.filter(sv => !markers.hidden.has(slugify(sv))).map(sv => toItem(sv)),
-        ...markers.custom.filter(c => c.code === d.code).map(c => toItem(c.label, c.id)),
-      ],
-    }));
-  }, [markers]);
 
   const allItems = groups.flatMap(g => g.items);
   const selectedSlug = params.get('service') || allItems[0]?.slug || '';
@@ -156,15 +83,13 @@ const ServicesPage = () => {
   const selectedName = selectedItem?.name ?? '';
   const accent = selectedGroup?.accent ?? 'var(--moss)';
 
-  // every entry saved for the selected service, newest first (new ones go on top)
   const entries = useMemo(
     () => services.filter(s => belongsTo(s, selectedSlug)).sort(newestFirst),
     [services, selectedSlug]
   );
   const hasDetails = (slug: string) => services.some(s => belongsTo(s, slug));
 
-  /* ---------- modal handlers ---------- */
-  // The entry is tied to the service you are on; the title is typed by the user.
+  /* ---------- entry modal ---------- */
   const openAddModal = () => {
     setEditingItem(null);
     setForm({ title: '', description: '', link: '' });
@@ -176,7 +101,7 @@ const ServicesPage = () => {
 
   const openEditModal = (item: Service) => {
     setEditingItem(item);
-    setForm({ title: parseTitle(item.title).title, description: item.description, link: item.link || '' });
+    setForm({ title: parseTitle(item.title).title, description: item.description as string, link: item.link || '' });
     setPreview(item.image ? `${API_URL}/${item.image}` : null);
     setImage(null);
     setError('');
@@ -204,21 +129,19 @@ const ServicesPage = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-
     if (editingItem && (editingItem.id === undefined || editingItem.id === null || editingItem.id === '')) {
-      setError('This entry has no id, so it cannot be updated. Check what the backend returns (id or _id).');
+      setError('This entry has no id, so it cannot be updated.');
       return;
     }
-
     setSubmitting(true);
     try {
-      const formData = new FormData();
-      formData.append('title', `${selectedName}${SEP}${form.title.trim()}`);
-      formData.append('description', form.description);
-      formData.append('link', form.link);
-      if (image) formData.append('image', image);
-      if (editingItem) await updateService(editingItem.id, formData);
-      else await createService(formData);
+      const fd = new FormData();
+      fd.append('title', `${selectedName}${SEP}${form.title.trim()}`);
+      fd.append('description', form.description);
+      fd.append('link', form.link);
+      if (image) fd.append('image', image);
+      if (editingItem) await updateService(editingItem.id, fd);
+      else await createService(fd);
       handleClose();
       fetchServices();
     } catch (err: any) {
@@ -230,7 +153,7 @@ const ServicesPage = () => {
 
   const handleDelete = async (target: Service) => {
     if (target.id === undefined || target.id === null || target.id === '') {
-      window.alert('This entry has no id, so it cannot be deleted. Check what the backend returns (id or _id).');
+      window.alert('This entry has no id, so it cannot be deleted.');
       return;
     }
     if (!window.confirm(`Delete "${parseTitle(target.title).title || target.title}"? This cannot be undone.`)) return;
@@ -242,6 +165,7 @@ const ServicesPage = () => {
     }
   };
 
+  /* ---------- add service ---------- */
   const openServiceModal = () => {
     setError('');
     setNewService({ code: selectedGroup?.code ?? DIVISIONS[0]?.code ?? '', label: '' });
@@ -275,6 +199,7 @@ const ServicesPage = () => {
     }
   };
 
+  /* ---------- rename service ---------- */
   const openEditService = () => {
     if (!selectedItem) return;
     setError('');
@@ -282,7 +207,6 @@ const ServicesPage = () => {
     setShowEditService(true);
   };
 
-  // Rename: only the displayed name changes; the entries stay attached to the service.
   const handleEditService = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedItem) return;
@@ -310,7 +234,7 @@ const ServicesPage = () => {
     }
   };
 
-  // Delete works for every service: added ones are removed, built-in ones are hidden.
+  /* ---------- delete service ---------- */
   const handleDeleteService = async () => {
     if (!selectedItem) return;
     if (!window.confirm(`Delete the service "${selectedItem.label}" and all its entries? This cannot be undone.`)) return;
@@ -321,7 +245,6 @@ const ServicesPage = () => {
       await Promise.all(ids.map(id => deleteService(id)));
 
       if (selectedItem.customId === undefined) {
-        // built-in service: it lives in the code, so save a "hidden" marker instead
         const fd = new FormData();
         fd.append('title', [HIDE, selectedItem.slug].join(SEP));
         fd.append('description', '-');
@@ -332,7 +255,7 @@ const ServicesPage = () => {
       navigate('/services', { replace: true });
     } catch (err: any) {
       window.alert(errMsg(err, 'Could not delete this service.'));
-      fetchServices(); // some entries may already be deleted, so refresh the list
+      fetchServices();
     }
   };
 
@@ -341,7 +264,6 @@ const ServicesPage = () => {
     <div className="surface-root min-h-screen">
       <FontStyles />
 
-      {/* Header */}
       <header className="max-w-6xl mx-auto px-4 pt-14 pb-8">
         <p className="font-mono text-[11px] tracking-widest text-[var(--ink-soft)] mb-2">WHAT WE OFFER</p>
         <h1 className="font-display text-4xl font-medium">Our Services</h1>
@@ -359,7 +281,7 @@ const ServicesPage = () => {
       </header>
 
       <div className="max-w-6xl mx-auto px-4 pb-20 grid grid-cols-1 md:grid-cols-[17rem_1fr] gap-8 md:gap-12">
-        {/* Mobile: grouped select */}
+        {/* Mobile select */}
         <div className="md:hidden">
           <label htmlFor="service-select" className="font-mono text-[11px] tracking-widest text-[var(--ink-soft)]">
             SERVICE
@@ -380,7 +302,7 @@ const ServicesPage = () => {
           </select>
         </div>
 
-        {/* Desktop: sidebar */}
+        {/* Desktop sidebar */}
         <aside className="hidden md:block">
           <nav aria-label="Services" className="sticky top-6 space-y-7">
             {groups.map(group => (
@@ -474,7 +396,8 @@ const ServicesPage = () => {
                 </div>
               ) : (
                 entries.map((entry, index) => {
-                  const bullets = entry.description.split('\n').filter(Boolean);
+                  const bullets = (entry.description as string).split('\n').filter(Boolean);
+                  const entryTitle = parseTitle(entry.title).title;
                   return (
                     <section
                       key={entry.id}
@@ -499,14 +422,12 @@ const ServicesPage = () => {
                         </div>
                       )}
 
-                      {parseTitle(entry.title).title && (
-                        <h3 className="font-display text-xl font-medium mb-4">{parseTitle(entry.title).title}</h3>
-                      )}
+                      {entryTitle && <h3 className="font-display text-xl font-medium mb-4">{entryTitle}</h3>}
 
                       {entry.image && (
                         <img
                           src={`${API_URL}/${entry.image}`}
-                          alt={parseTitle(entry.title).title || selectedLabel}
+                          alt={entryTitle || selectedLabel}
                           className="w-full h-64 md:h-80 object-cover rounded-xl border border-[var(--line)]"
                         />
                       )}
@@ -514,10 +435,7 @@ const ServicesPage = () => {
                       <ul className={`space-y-2.5 max-w-2xl ${entry.image ? 'mt-6' : ''}`}>
                         {bullets.map((line, i) => (
                           <li key={i} className="flex items-start gap-3 text-[var(--ink-soft)] leading-relaxed">
-                            <span
-                              className="mt-2.5 w-1.5 h-1.5 rounded-full shrink-0"
-                              style={{ backgroundColor: accent }}
-                            />
+                            <span className="mt-2.5 w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: accent }} />
                             {line}
                           </li>
                         ))}
@@ -542,35 +460,19 @@ const ServicesPage = () => {
         </main>
       </div>
 
-      {/* Add / Edit modal */}
+      {/* Add / Edit entry modal */}
       {showModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--ink)]/60 px-4"
-          onClick={handleClose}
-          role="dialog"
-          aria-modal="true"
-        >
-          <div
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-[var(--paper)] shadow-xl"
-            onClick={e => e.stopPropagation()}
-          >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--ink)]/60 px-4" onClick={handleClose} role="dialog" aria-modal="true">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-[var(--paper)] shadow-xl" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--line)]">
               <h3 className="font-display text-xl font-medium">
                 {editingItem ? 'Edit entry in' : 'Add to'} {selectedLabel}
               </h3>
-              <button
-                type="button"
-                onClick={handleClose}
-                aria-label="Close"
-                className="w-8 h-8 rounded-lg text-[var(--ink-soft)] hover:bg-[var(--paper-dim)]"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={handleClose} aria-label="Close" className="w-8 h-8 rounded-lg text-[var(--ink-soft)] hover:bg-[var(--paper-dim)]">✕</button>
             </div>
 
             <form onSubmit={handleSubmit}>
               <div className="px-6 py-5 space-y-4">
-                {/* The service is fixed (the page you are on); the title is typed by the user */}
                 <div className="flex items-center gap-2 rounded-lg bg-[var(--paper-dim)] px-4 py-2.5 text-sm">
                   <span className="font-mono text-[11px] tracking-widest text-[var(--ink-soft)]">SERVICE</span>
                   <span className="font-medium">{selectedLabel}</span>
@@ -593,11 +495,9 @@ const ServicesPage = () => {
                 <Field label="Title">
                   <input type="text" name="title" value={form.title} onChange={handleChange} required className={inputCls} />
                 </Field>
-
                 <Field label="Description points" hint="One per line">
                   <textarea name="description" value={form.description} onChange={handleChange} required rows={5} className={inputCls} />
                 </Field>
-
                 <Field label="Link" hint="Optional">
                   <input type="text" name="link" value={form.link} onChange={handleChange} className={inputCls} />
                 </Field>
@@ -606,18 +506,10 @@ const ServicesPage = () => {
               </div>
 
               <div className="flex gap-3 px-6 py-4 border-t border-[var(--line)]">
-                <button
-                  type="button"
-                  onClick={handleClose}
-                  className="flex-1 rounded-lg border border-[var(--line)] py-2.5 text-sm font-medium hover:bg-[var(--paper-dim)] transition-colors"
-                >
+                <button type="button" onClick={handleClose} className="flex-1 rounded-lg border border-[var(--line)] py-2.5 text-sm font-medium hover:bg-[var(--paper-dim)] transition-colors">
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="flex-1 rounded-lg bg-[var(--moss)] py-2.5 text-sm font-medium text-[var(--paper)] hover:bg-[var(--moss-dark)] transition-colors disabled:opacity-60"
-                >
+                <button type="submit" disabled={submitting} className="flex-1 rounded-lg bg-[var(--moss)] py-2.5 text-sm font-medium text-[var(--paper)] hover:bg-[var(--moss-dark)] transition-colors disabled:opacity-60">
                   {submitting ? 'Saving…' : editingItem ? 'Save changes' : 'Add'}
                 </button>
               </div>
@@ -626,59 +518,31 @@ const ServicesPage = () => {
         </div>
       )}
 
-
       {/* Add service modal */}
       {showServiceModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--ink)]/60 px-4"
-          onClick={() => setShowServiceModal(false)}
-          role="dialog"
-          aria-modal="true"
-        >
-          <form
-            onSubmit={handleAddService}
-            onClick={e => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-[var(--paper)] shadow-xl"
-          >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--ink)]/60 px-4" onClick={() => setShowServiceModal(false)} role="dialog" aria-modal="true">
+          <form onSubmit={handleAddService} onClick={e => e.stopPropagation()} className="w-full max-w-md rounded-2xl bg-[var(--paper)] shadow-xl">
             <div className="px-6 py-4 border-b border-[var(--line)]">
               <h3 className="font-display text-xl font-medium">Add service</h3>
             </div>
             <div className="px-6 py-5 space-y-4">
               <Field label="Division">
-                <select
-                  value={newService.code}
-                  onChange={e => setNewService(p => ({ ...p, code: e.target.value }))}
-                  className={inputCls}
-                >
+                <select value={newService.code} onChange={e => setNewService(p => ({ ...p, code: e.target.value }))} className={inputCls}>
                   {DIVISIONS.map(d => (
                     <option key={d.code} value={d.code}>{d.code}: {d.name}</option>
                   ))}
                 </select>
               </Field>
               <Field label="Service name">
-                <input
-                  type="text"
-                  value={newService.label}
-                  onChange={e => setNewService(p => ({ ...p, label: e.target.value }))}
-                  required
-                  className={inputCls}
-                />
+                <input type="text" value={newService.label} onChange={e => setNewService(p => ({ ...p, label: e.target.value }))} required className={inputCls} />
               </Field>
               {error && <p className="rounded-lg bg-red-50 px-4 py-2.5 text-sm text-red-700">{error}</p>}
             </div>
             <div className="flex gap-3 px-6 py-4 border-t border-[var(--line)]">
-              <button
-                type="button"
-                onClick={() => setShowServiceModal(false)}
-                className="flex-1 rounded-lg border border-[var(--line)] py-2.5 text-sm font-medium hover:bg-[var(--paper-dim)] transition-colors"
-              >
+              <button type="button" onClick={() => setShowServiceModal(false)} className="flex-1 rounded-lg border border-[var(--line)] py-2.5 text-sm font-medium hover:bg-[var(--paper-dim)] transition-colors">
                 Cancel
               </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="flex-1 rounded-lg bg-[var(--moss)] py-2.5 text-sm font-medium text-[var(--paper)] hover:bg-[var(--moss-dark)] transition-colors disabled:opacity-60"
-              >
+              <button type="submit" disabled={submitting} className="flex-1 rounded-lg bg-[var(--moss)] py-2.5 text-sm font-medium text-[var(--paper)] hover:bg-[var(--moss-dark)] transition-colors disabled:opacity-60">
                 {submitting ? 'Saving…' : 'Add service'}
               </button>
             </div>
@@ -686,68 +550,32 @@ const ServicesPage = () => {
         </div>
       )}
 
-      {/* Edit service name modal */}
+      {/* Rename service modal */}
       {showEditService && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--ink)]/60 px-4"
-          onClick={() => setShowEditService(false)}
-          role="dialog"
-          aria-modal="true"
-        >
-          <form
-            onSubmit={handleEditService}
-            onClick={e => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-[var(--paper)] shadow-xl"
-          >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--ink)]/60 px-4" onClick={() => setShowEditService(false)} role="dialog" aria-modal="true">
+          <form onSubmit={handleEditService} onClick={e => e.stopPropagation()} className="w-full max-w-md rounded-2xl bg-[var(--paper)] shadow-xl">
             <div className="px-6 py-4 border-b border-[var(--line)]">
               <h3 className="font-display text-xl font-medium">Edit service</h3>
             </div>
             <div className="px-6 py-5 space-y-4">
               <Field label="Service name">
-                <input
-                  type="text"
-                  value={editLabel}
-                  onChange={e => setEditLabel(e.target.value)}
-                  required
-                  className={inputCls}
-                />
+                <input type="text" value={editLabel} onChange={e => setEditLabel(e.target.value)} required className={inputCls} />
               </Field>
               {error && <p className="rounded-lg bg-red-50 px-4 py-2.5 text-sm text-red-700">{error}</p>}
             </div>
             <div className="flex gap-3 px-6 py-4 border-t border-[var(--line)]">
-              <button
-                type="button"
-                onClick={() => setShowEditService(false)}
-                className="flex-1 rounded-lg border border-[var(--line)] py-2.5 text-sm font-medium hover:bg-[var(--paper-dim)] transition-colors"
-              >
+              <button type="button" onClick={() => setShowEditService(false)} className="flex-1 rounded-lg border border-[var(--line)] py-2.5 text-sm font-medium hover:bg-[var(--paper-dim)] transition-colors">
                 Cancel
               </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="flex-1 rounded-lg bg-[var(--moss)] py-2.5 text-sm font-medium text-[var(--paper)] hover:bg-[var(--moss-dark)] transition-colors disabled:opacity-60"
-              >
+              <button type="submit" disabled={submitting} className="flex-1 rounded-lg bg-[var(--moss)] py-2.5 text-sm font-medium text-[var(--paper)] hover:bg-[var(--moss-dark)] transition-colors disabled:opacity-60">
                 {submitting ? 'Saving…' : 'Save changes'}
               </button>
             </div>
           </form>
         </div>
       )}
-
     </div>
   );
 };
-
-const inputCls =
-  'w-full rounded-lg border border-[var(--line)] bg-white/60 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--moss)]/40';
-
-const Field = ({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) => (
-  <div>
-    <label className="block mb-1.5 text-sm font-medium">
-      {label} {hint && <span className="font-normal text-[var(--ink-soft)]">({hint})</span>}
-    </label>
-    {children}
-  </div>
-);
 
 export default ServicesPage;
