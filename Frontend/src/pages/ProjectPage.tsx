@@ -139,8 +139,8 @@ const ProjectPage = () => {
 
       {/* Header */}
       <div className="text-center pt-12 pb-8 px-5">
-        <h1 className="text-3xl font-extrabold text-gray-800 mb-2">Project</h1>
-        <p className="text-base text-gray-400 w-full leading-relaxed px-6">
+        <h1 className="text-4xl font-extrabold text-gray-600 mb-2">Projects</h1>
+        <p className="text-base text-gray-600 w-full leading-relaxed px-6">
     Explore our projects to discover the work we do, the solutions we deliver,
     and the expertise we bring to every challenge. Each project reflects our
     commitment to quality, innovation, and reliable results.

@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { getAllProjects } from '../api/project.api';
 import { Project } from '../types';
 import { useDivisions, NavGroup } from '../components/useDivisions';
-import mex1 from '../assets/mex1.jpg';
 import mex2 from '../assets/mex2.jpg';
 import mex3 from '../assets/mex3.jpg';
 import Footer from '../components/Footer';
@@ -11,10 +10,10 @@ import logo1 from '../assets/logo1.jpg';
 import logo2 from '../assets/logo2.jpg';
 import logo3 from '../assets/logo3.webp';
 import logo4 from '../assets/logo4.png';
+import logo5 from '../assets/logo5.jpg';
+import logo6 from '../assets/logo6.jpg';
+import logo7 from '../assets/logo7.jpg';
 
-/* ------------------------------------------------------------------ */
-/* Design tokens                                                      */
-/* ------------------------------------------------------------------ */
 
 const FontStyles = () => (
   <style>{`
@@ -495,14 +494,15 @@ const RecentNewsSection = () => {
   );
 };
 
-/* ------------------------------------------------------------------ */
-/* Page                                                               */
-/* ------------------------------------------------------------------ */
 
 const IMAGES = [
-  { src: mex1, alt: 'Geophysical survey work 1' },
+  
   { src: mex2, alt: 'Geophysical survey work 2' },
   { src: mex3, alt: 'Geophysical survey work 3' },
+  { src: logo5, alt: 'Geophysical survey work 4' },
+  { src: logo6, alt: 'Geophysical survey work 5' },
+  { src: logo7, alt: 'Geophysical survey work 6' },
+
 ];
 
 const Home = () => (

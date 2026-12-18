@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react'; 
 import Footer from '../../components/Footer';
 import { useAuth } from '../../hooks/useAuth';
 import { getSections, saveSection, deleteSection } from '../../api/pageSection.api';
+import missionImg from '../../assets/mission.webp';
 
 type ValueItem = { name: string; text: string };
 type Sections = {
@@ -13,7 +14,7 @@ type Sections = {
 type Key = keyof Sections;
 
 const DEFAULTS: Required<Sections> = {
-  hero: { title: 'Beyond the Surface. Into the Future.', text: '' },
+  hero: { title: 'Exploring Beneath the Surface.Decoding the Earth Beneath Our Feet', text: '' },
   vision: { year: '2035', text: '' },
   mission: { text: '' },
   values: { items: [] },
@@ -151,16 +152,25 @@ const VisionMissionPage = () => {
       <Styles />
 
       {/* Hero */}
-      {hero ? (
-        <section className="max-w-6xl mx-auto px-4 pt-16 pb-14 grid md:grid-cols-2 gap-10 items-center relative">
-          <div>
-            <div className="mb-4"><Controls k="hero" /></div>
-            <h1 className="display text-4xl md:text-6xl font-medium leading-[1.05]">{hero.title}</h1>
-            <p className="mt-6 text-[var(--ink-soft)] leading-relaxed max-w-md">{hero.text}</p>
-          </div>
-          <Strata />
-        </section>
-      ) : <Restore k="hero" />}
+{hero ? (
+  <section className="max-w-7xl mx-auto px-4 pt-16 pb-14 grid md:grid-cols-[1fr_1.3fr] gap-10 items-center relative">
+    {/* Text on the left */}
+    <div>
+      <div className="mb-4"><Controls k="hero" /></div>
+      <h1 className="display text-4xl md:text-5xl font-medium leading-[1.05]">{hero.title}</h1>
+      <p className="mt-6 text-[var(--ink-soft)] leading-relaxed max-w-md">{hero.text}</p>
+    </div>
+
+    {/* Image on the right, larger */}
+    <div className="rounded-2xl overflow-hidden border border-[var(--line)] shadow-sm">
+      <img
+        src={missionImg}
+        alt="Geophysical exploration fieldwork"
+        className="w-full h-auto block"
+      />
+    </div>
+  </section>
+) : <Restore k="hero" />}
 
       {/* Vision */}
       {vision ? (
@@ -213,7 +223,7 @@ const VisionMissionPage = () => {
       <Footer
         address="Room 405I, building I, Institute of Technology of Cambodia,  Russian Federation Boulevard, Phnom Penh, Cambodia"
         phone="+855 87550501 & +855 85818336"
-        email="leg.ggg.itc@gmail.com"
+        email="explorationgeophysicslab@gmail.com"
         facebookUrl="https://www.facebook.com/share/1C49f1S1tz/"
         telegramUrl="https://t.me/MuoyYiGeophysicist"
         linkedInUrl="https://www.linkedin.com/company/laboratory-of-exploration-geophysics-ggg-itc/"
