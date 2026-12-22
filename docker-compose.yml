@@ -3,16 +3,16 @@ services:
     image: mysql:8-debian
     restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
       MYSQL_DATABASE: mydb
       MYSQL_USER: myuser
-      MYSQL_PASSWORD: mypassword
+      MYSQL_PASSWORD: ${DB_PASSWORD}
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
     volumes:
       - db_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "myuser", "-pmypassword"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -23,20 +23,20 @@ services:
     ports:
       - "4000:4000"
     volumes:
-      - ./Backend/uploads:/app/uploads  
+      - ./Backend/uploads:/app/uploads
     environment:
-      FRONTEND_URL: http://localhost:3000
-      DATABASE_URL: mysql://myuser:mypassword@db:3306/mydb
+      FRONTEND_URL: ${FRONTEND_URL}
+      DATABASE_URL: mysql://myuser:${DB_PASSWORD}@db:3306/mydb
       DB_HOST: db
       DB_PORT: 3306
       DB_NAME: mydb
       DB_USER: myuser
-      DB_PASSWORD: mypassword
-      JWT_ACCESS_SECRET: your_access_secret
-      JWT_REFRESH_SECRET: your_refresh_secret
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
       NODE_ENV: development
-      GMAIL_USER: explorationgeophysicslab@gmail.com
-      GMAIL_PASSWORD: zlqh gdnk khdg gobb
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      MAIL_FROM: ${MAIL_FROM}
       ADMIN_EMAIL: explorationgeophysicslab@gmail.com
     depends_on:
       db:

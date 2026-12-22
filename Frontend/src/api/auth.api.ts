@@ -78,8 +78,8 @@ API.interceptors.response.use(
 export const login = (email: string, password: string) =>
   API.post('/auth/login', { email, password });
 
-export const verifyOtp = (otp: string) =>
-  API.post('/auth/verify-otp', { otp });
+export const verifyOtp = (email: string, otp: string) =>
+  API.post('/auth/verify-otp', { email, otp });
 
 export const logout = (refreshToken: string) =>
   API.post('/auth/logout', { refreshToken });
@@ -89,8 +89,8 @@ export const getMe = () => API.get('/auth/me');
 export const forgotPassword = (email: string) =>
   API.post('/auth/forgot-password', { email });
 
-export const resetPassword = (email: string, password: string, confirmPassword: string) =>
-  API.post('/auth/reset-password', { email, password, confirmPassword });
+export const resetPassword = (token: string, password: string, confirmPassword: string) =>
+  API.post('/auth/reset-password', { token, password, confirmPassword });
 
-export const resendOtp = (email: string) =>
-  API.post('/auth/resend-otp', { email });
+export const resendOtp = (email: string, password: string) =>
+  API.post('/auth/resend-otp', { email, password });
