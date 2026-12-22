@@ -1,0 +1,14 @@
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+
+# Database backups
+*.sql
+
+# IDE / OS
+.idea/
+.DS_Store
