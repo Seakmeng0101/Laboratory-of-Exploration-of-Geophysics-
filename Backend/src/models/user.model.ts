@@ -104,3 +104,9 @@ export async function clearOtp(userId: string) {
     [userId],
   );
 }
+export async function countAdmins(): Promise<number> {
+  const [rows] = await pool.execute<any[]>(
+    `SELECT COUNT(*) AS total FROM users WHERE role = 'admin' AND is_active = 1`,
+  );
+  return Number(rows[0].total);
+}

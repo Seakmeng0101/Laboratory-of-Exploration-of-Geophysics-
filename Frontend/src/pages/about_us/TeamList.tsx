@@ -113,8 +113,8 @@ const [form, setForm] = useState({
       setDeleteTarget(null);
       fetchTeams();
     } catch (err: any) {
-      console.log('delete error:', err);
-    } finally {
+  alert(err.response?.data?.message || 'Could not delete this account.');
+} finally {
       setDeletingId(null);
     }
   };

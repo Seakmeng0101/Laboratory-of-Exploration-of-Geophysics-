@@ -138,15 +138,28 @@ export async function getUsers(req: AuthRequest, res: Response, next: NextFuncti
 export async function deleteUser(req: AuthRequest, res: Response, next: NextFunction) {
   try {
     const id = req.params.id as string;
+
     const target = await UserModel.findUserById(id);
     if (!target) {
       res.status(404).json({ message: 'User not found' });
       return;
     }
+
+  
+    if (String(req.user?.userId) === String(target.id)) {
+  res.status(400).json({ message: 'You cannot delete your own account' });
+  return;
+}
+
+
     if (target.role === Role.ADMIN) {
-      res.status(403).json({ message: 'Forbidden: cannot delete admin' });
-      return;
+      const admins = await UserModel.countAdmins();
+      if (admins <= 1) {
+        res.status(400).json({ message: 'Cannot delete the last admin' });
+        return;
+      }
     }
+
     await UserModel.deleteUser(id);
     res.status(200).json({ message: 'User deleted successfully' });
   } catch (err) { next(err); }

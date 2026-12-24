@@ -5,7 +5,7 @@ import { JwtPayload } from '../types/auth.types';
 const ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || 'change_me';
 
 export function signAccessToken(payload: JwtPayload): string {
-  return jwt.sign(payload, ACCESS_SECRET, { expiresIn: '15m' } as jwt.SignOptions);
+  return jwt.sign(payload, ACCESS_SECRET, { expiresIn: '5h' } as jwt.SignOptions);
 }
 
 export function generateRefreshToken(): string {
